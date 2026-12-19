@@ -1,0 +1,279 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Lab Inventory</title>
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<style>
+:root{--bg:#f2f6f5;--surface:#fff;--ink:#17262b;--muted:#5d7178;--line:#d5e0de;--accent:#0f766e;--accent-ink:#fff;--warn:#b45309;--warn-bg:#fdf0dc;--bad:#b42318;--bad-bg:#fde7e4;--ok:#15703f;--ok-bg:#e1f4e8;box-sizing:border-box;color-scheme:light}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#0f1a1d;--surface:#16262a;--ink:#e6f0ee;--muted:#93aaa8;--line:#294045;--accent:#2dd4bf;--accent-ink:#06211e;--warn:#fbbf6a;--warn-bg:#3a2a10;--bad:#ff9b8f;--bad-bg:#3d1a17;--ok:#7be0a4;--ok-bg:#12331f;color-scheme:dark}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 "Public Sans",system-ui,sans-serif}
+main{max-width:1100px;margin:0 auto;padding:24px 16px 56px}
+header{display:flex;flex-wrap:wrap;gap:12px;align-items:end;justify-content:space-between;margin-bottom:20px}
+h1{margin:0;font-size:1.7rem;letter-spacing:-.02em}
+header p{margin:2px 0 0;color:var(--muted)}
+button,input,select{font:inherit;color:inherit}
+button{cursor:pointer;border:1px solid var(--line);background:var(--surface);border-radius:8px;padding:8px 14px}
+button:hover{border-color:var(--accent)}
+button.primary{background:var(--accent);color:var(--accent-ink);border-color:var(--accent);font-weight:500}
+button.danger{color:var(--bad);border-color:transparent}
+button.danger:hover{border-color:var(--bad);background:var(--bad-bg)}
+.stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px;margin-bottom:18px}
+.stat{background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:12px 14px;text-align:left;cursor:pointer}
+.stat b{display:block;font-size:1.6rem;line-height:1.2}
+.stat span{color:var(--muted);font-size:.85rem}
+.stat.on{border-color:var(--accent);box-shadow:0 0 0 1px var(--accent)}
+.bar{display:flex;flex-wrap:wrap;gap:10px;margin-bottom:14px}
+.bar input,.bar select{background:var(--surface);border:1px solid var(--line);border-radius:8px;padding:8px 10px}
+.bar input[type=search]{flex:1 1 220px}
+.wrap{overflow-x:auto;background:var(--surface);border:1px solid var(--line);border-radius:10px}
+table{width:100%;border-collapse:collapse;min-width:760px}
+th,td{text-align:left;padding:10px 12px;border-bottom:1px solid var(--line);vertical-align:middle}
+th{font-size:.82rem;color:var(--muted);font-weight:500;background:var(--bg)}
+tr:last-child td{border-bottom:0}
+td small{display:block;color:var(--muted)}
+.qty{display:flex;align-items:center;gap:6px;white-space:nowrap}
+.qty button{padding:2px 9px;line-height:1.3}
+.tag{display:inline-block;border-radius:99px;padding:2px 10px;font-size:.78rem;font-weight:500;margin:1px 4px 1px 0}
+.t-ok{background:var(--ok-bg);color:var(--ok)}.t-low{background:var(--warn-bg);color:var(--warn)}.t-bad{background:var(--bad-bg);color:var(--bad)}
+.acts{display:flex;gap:4px;justify-content:flex-end}
+.acts button{padding:4px 10px;font-size:.85rem}
+.empty{padding:36px 16px;text-align:center;color:var(--muted)}
+dialog{border:1px solid var(--line);border-radius:12px;background:var(--surface);color:var(--ink);padding:0;width:min(520px,94vw)}
+dialog::backdrop{background:rgba(0,0,0,.45)}
+form{padding:20px;display:grid;grid-template-columns:1fr 1fr;gap:12px}
+form h2{grid-column:1/-1;margin:0;font-size:1.2rem}
+label{display:flex;flex-direction:column;gap:4px;font-size:.85rem;color:var(--muted)}
+label.full,.row{grid-column:1/-1}
+label input,label select{background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:8px 10px;color:var(--ink)}
+.row{display:flex;gap:10px;justify-content:flex-end;margin-top:4px}
+.note{color:var(--muted);font-size:.82rem;margin-top:14px;display:flex;align-items:center;gap:8px}
+.dot{width:8px;height:8px;border-radius:50%;background:var(--muted);display:inline-block}
+.dot.live{background:var(--ok);box-shadow:0 0 0 3px var(--ok-bg)}
+</style>
+</head>
+<body>
+<main>
+<header>
+  <div><h1>Lab inventory</h1><p>Reagents, media, stains and consumables in one place.</p></div>
+  <div style="display:flex;gap:8px;flex-wrap:wrap">
+    <button id="exp">Export CSV</button>
+    <button class="primary" id="add">Add item</button>
+  </div>
+</header>
+
+<section class="stats" id="stats"></section>
+
+<div class="bar">
+  <input type="search" id="q" placeholder="Search name, lot, location or supplier" aria-label="Search">
+  <select id="cat" aria-label="Category"><option value="">All categories</option></select>
+</div>
+
+<div class="wrap"><table>
+<thead><tr><th>Item</th><th>Quantity</th><th>Storage</th><th>Expiry</th><th>Status</th><th></th></tr></thead>
+<tbody id="rows"></tbody>
+</table><div class="empty" id="empty" hidden>No items match. Clear the search or add a new item.</div></div>
+<p class="note"><span class="dot" id="live-dot"></span><span id="live-text">Connecting to live database...</span></p>
+</main>
+
+<dialog id="dlg">
+<form id="f" autocomplete="off">
+  <h2 id="ft">Add item</h2>
+  <label class="full">Item name<input name="name" required></label>
+  <label>Category<select name="cat"></select></label>
+  <label>Supplier<input name="sup"></label>
+  <label>Quantity<input name="qty" type="number" min="0" step="any" required></label>
+  <label>Unit<input name="unit" placeholder="bottles, boxes, mL" required></label>
+  <label>Reorder at<input name="min" type="number" min="0" step="any" value="1"></label>
+  <label>Lot number<input name="lot"></label>
+  <label>Storage location<input name="loc" placeholder="Fridge 2, shelf B"></label>
+  <label>Expiry date<input name="exp" type="date"></label>
+  <div class="row">
+    <button type="button" class="danger" id="del" style="margin-right:auto" hidden>Delete</button>
+    <button type="button" id="cancel">Cancel</button>
+    <button class="primary" type="submit" id="save-btn">Save item</button>
+  </div>
+</form>
+</dialog>
+
+<script>
+const SUPABASE_URL = 'https://pgwfemhqenbpmeeutybd.supabase.co';
+const SUPABASE_ANON_KEY = 'sb_publishable_soXwccmOnOqD0BUV8IgyNQ_0EvYp6HA';
+
+const s = document.createElement('script');
+s.src = ['https://unpkg', '.com/@supabase/', 'supabase-js@2'].join('');
+s.onload = startApp;
+s.onerror = () => {
+  document.getElementById('live-text').textContent = 'Blocked by network. Cannot load Supabase script.';
+};
+document.head.appendChild(s);
+
+function startApp() {
+  const db = supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
+  const CATS = ["Media","Reagent","Stain","Antibiotic","Plasticware","Consumable","Other"];
+  let items = [], filter = "all", editId = null;
+
+  const $ = id => document.getElementById(id);
+  const today = () => { const d = new Date(); d.setHours(0,0,0,0); return d; };
+  const daysTo = s => s ? Math.round((new Date(s+"T00:00:00") - today()) / 864e5) : null;
+  const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+
+  CATS.forEach(c => {
+    $("cat").insertAdjacentHTML("beforeend", `<option value="${c}">${c}</option>`);
+    $("f").cat.insertAdjacentHTML("beforeend", `<option value="${c}">${c}</option>`);
+  });
+
+  function status(i) {
+    const s = [], d = daysTo(i.exp);
+    if (d !== null && d < 0) s.push(["Expired", "t-bad"]);
+    else if (d !== null && d <= 30) s.push(["Expires in " + d + " d", "t-low"]);
+    if (+i.qty <= 0) s.push(["Out of stock", "t-bad"]);
+    else if (+i.qty <= +i.min) s.push(["Low stock", "t-low"]);
+    if (!s.length) s.push(["OK", "t-ok"]);
+    return s;
+  }
+
+  const isLow = i => +i.qty <= +i.min;
+  const isExp = i => { const d = daysTo(i.exp); return d !== null && d <= 30; };
+
+  async function load() {
+    const { data, error } = await db.from('lab_inventory').select('*').order('created_at', { ascending: true });
+    if (error) {
+      console.error(error);
+      $("live-text").textContent = "Error: " + error.message;
+      return;
+    }
+    items = data || [];
+    render();
+  }
+
+  function render() {
+    const statsData = [
+      ["all", items.length, "Total items"],
+      ["low", items.filter(isLow).length, "Low / Out of stock"],
+      ["exp", items.filter(isExp).length, "Expiring / Expired"]
+    ];
+    $("stats").innerHTML = statsData.map(([k, n, label]) =>
+      `<button class="stat ${filter === k ? 'on' : ''}" onclick="setFilter('${k}')"><b>${n}</b><span>${label}</span></button>`
+    ).join("");
+
+    const q = $("q").value.trim().toLowerCase();
+    const c = $("cat").value;
+    const filtered = items.filter(i => {
+      if (filter === "low" && !isLow(i)) return false;
+      if (filter === "exp" && !isExp(i)) return false;
+      if (c && i.cat !== c) return false;
+      if (q && ![i.name, i.lot, i.loc, i.sup, i.cat].some(v => String(v || "").toLowerCase().includes(q))) return false;
+      return true;
+    });
+
+    $("empty").hidden = filtered.length > 0;
+    $("rows").innerHTML = filtered.map(i => `
+      <tr>
+        <td><strong>${esc(i.name)}</strong><small>${esc(i.cat)}${i.lot ? ' · Lot ' + esc(i.lot) : ''}${i.sup ? ' · ' + esc(i.sup) : ''}</small></td>
+        <td>
+          <div class="qty">
+            <button onclick="adjQty('${i.id}', -1)" aria-label="Decrease">−</button>
+            <span><strong>${esc(i.qty)}</strong> ${esc(i.unit)}</span>
+            <button onclick="adjQty('${i.id}', 1)" aria-label="Increase">+</button>
+          </div>
+        </td>
+        <td>${esc(i.loc || "—")}</td>
+        <td>${esc(i.exp || "—")}</td>
+        <td>${status(i).map(([t, cls]) => `<span class="tag ${cls}">${t}</span>`).join("")}</td>
+        <td class="acts"><button onclick="openEdit('${i.id}')">Edit</button></td>
+      </tr>
+    `).join("");
+  }
+
+  window.setFilter = f => { filter = f; render(); };
+
+  window.adjQty = async (id, delta) => {
+    const item = items.find(x => x.id === id);
+    if (!item) return;
+    const newQty = Math.max(0, Number(item.qty) + delta);
+    item.qty = newQty;
+    render();
+    const { error } = await db.from('lab_inventory').update({ qty: newQty }).eq('id', id);
+    if (error) alert("Failed to update: " + error.message);
+  };
+
+  $("add").onclick = () => {
+    editId = null;
+    $("ft").textContent = "Add item";
+    $("del").hidden = true;
+    $("f").reset();
+    $("dlg").showModal();
+  };
+
+  window.openEdit = id => {
+    const item = items.find(x => x.id === id);
+    if (!item) return;
+    editId = id;
+    $("ft").textContent = "Edit item";
+    $("del").hidden = false;
+    const f = $("f");
+    ["name","cat","sup","qty","unit","min","lot","loc","exp"].forEach(k => f[k].value = item[k] ?? "");
+    $("dlg").showModal();
+  };
+
+  $("cancel").onclick = () => $("dlg").close();
+
+  $("f").onsubmit = async e => {
+    e.preventDefault();
+    const btn = $("save-btn");
+    btn.disabled = true;
+    btn.textContent = "Saving...";
+
+    const payload = Object.fromEntries(new FormData(e.target).entries());
+    payload.qty = Number(payload.qty);
+    payload.min = Number(payload.min || 0);
+
+    const { error } = editId
+      ? await db.from('lab_inventory').update(payload).eq('id', editId)
+      : await db.from('lab_inventory').insert([payload]);
+
+    btn.disabled = false;
+    btn.textContent = "Save item";
+    if (error) alert("Error saving: " + error.message);
+    else $("dlg").close();
+  };
+
+  $("del").onclick = async () => {
+    if (!editId || !confirm("Delete this item permanently?")) return;
+    const { error } = await db.from('lab_inventory').delete().eq('id', editId);
+    if (error) alert("Error deleting: " + error.message);
+    else $("dlg").close();
+  };
+
+  $("q").oninput = render;
+  $("cat").onchange = render;
+
+  $("exp").onclick = () => {
+    const headers = ["Name","Category","Supplier","Quantity","Unit","Reorder At","Lot","Location","Expiry"];
+    const csv = [
+      headers.join(","),
+      ...items.map(i => [i.name, i.cat, i.sup, i.qty, i.unit, i.min, i.lot, i.loc, i.exp]
+        .map(v => `"${String(v ?? "").replace(/"/g, '""')}"`).join(","))
+    ].join("\n");
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(new Blob([csv], { type: "text/csv" }));
+    a.download = `lab-inventory-${new Date().toISOString().slice(0,10)}.csv`;
+    a.click();
+  };
+
+  db.channel('lab-inventory-live')
+    .on('postgres_changes', { event: '*', schema: 'public', table: 'lab_inventory' }, load)
+    .subscribe((status) => {
+      if (status === 'SUBSCRIBED') {
+        $("live-dot").classList.add("live");
+        $("live-text").textContent = "Live sync active — changes update automatically across all devices.";
+      }
+    });
+
+  load();
+}
+</script>
+</body>
+</html>
